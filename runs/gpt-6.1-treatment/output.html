@@ -1,0 +1,1016 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="一个完全离线的本地模型用量仪表盘。所有数据均为模拟数据。">
+  <title>本地模型用量 · Local Meter</title>
+  <script>
+    // 在首屏绘制前恢复外观；存储不可用时仍可跟随系统、手动切换。
+    (() => {
+      try {
+        const theme = localStorage.getItem('local-meter.appearance');
+        if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
+      } catch (_) { /* 浏览器禁用存储时无需阻断页面 */ }
+    })();
+  </script>
+  <style id="design-tokens">
+    /* 唯一视觉常量来源。基于 apple-native-ui/assets/tokens.css，内联以保持单文件。
+       扩展：图表尺寸、指标排印与中性色取自本页的数据密度；深浅色分别校准。 */
+    :root {
+      color-scheme: light;
+      --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", "Segoe UI", Arial, sans-serif;
+      --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+      --fs-display: 40px;
+      --fs-title-1: 28px;
+      --fs-title-2: 22px;
+      --fs-title-3: 17px;
+      --fs-body: 13px;
+      --fs-body-lg: 15px;
+      --fs-secondary: 12px;
+      --fs-caption: 11px;
+      --fs-metric: 34px;
+      --fs-metric-primary: 38px;
+      --fw-regular: 400;
+      --fw-medium: 500;
+      --fw-semibold: 600;
+      --fw-bold: 700;
+      --lh-tight: 1.25;
+      --lh-normal: 1.5;
+      --lh-relaxed: 1.7;
+      --tracking-title: -0.035em;
+      --tracking-number: -0.045em;
+      --tracking-label: 0.025em;
+
+      --app-bg: #f6f6f8;
+      --surface: #ffffff;
+      --surface-secondary: #f0f1f3;
+      --surface-tertiary: #e8e9ec;
+      --surface-hover: rgba(24, 28, 36, 0.035);
+      --surface-selected: rgba(40, 101, 216, 0.09);
+      --surface-inverse: #25272d;
+      --text-primary: #25272d;
+      --text-secondary: #656870;
+      --text-tertiary: #6c6f77;
+      --text-inverse: #ffffff;
+      --separator: rgba(30, 30, 36, 0.09);
+      --border: rgba(30, 30, 36, 0.11);
+      --border-strong: rgba(30, 30, 36, 0.22);
+      --accent: #2865d8;
+      --accent-hover: #2057be;
+      --accent-active: #194cae;
+      --accent-contrast: #ffffff;
+      --accent-weak: rgba(40, 101, 216, 0.075);
+      --focus-ring: rgba(40, 101, 216, 0.5);
+      --success: #257444;
+      --success-weak: rgba(37, 116, 68, 0.075);
+      --warning: #a34600;
+      --danger: #bc3540;
+      --danger-contrast: #ffffff;
+      --danger-weak: rgba(188, 53, 64, 0.07);
+      --chrome-fill: rgba(250, 250, 252, 0.72);
+      --chrome-fill-fallback: rgba(250, 250, 252, 0.94);
+      --chrome-stroke: rgba(255, 255, 255, 0.55);
+      --chrome-blur: blur(20px) saturate(1.25);
+      --shadow-popover: 0 12px 36px rgba(0, 0, 0, 0.12), 0 2px 8px rgba(0, 0, 0, 0.06);
+      --shadow-modal: 0 24px 64px rgba(0, 0, 0, 0.2), 0 4px 12px rgba(0, 0, 0, 0.08);
+      --shadow-raised: 0 1px 2px rgba(0, 0, 0, 0.06);
+      --space-1: 4px;
+      --space-2: 8px;
+      --space-3: 12px;
+      --space-4: 16px;
+      --space-5: 20px;
+      --space-6: 24px;
+      --space-8: 32px;
+      --space-12: 48px;
+      --space-16: 64px;
+      --gutter: var(--space-8);
+      --radius-control: 8px;
+      --radius-group: 12px;
+      --radius-panel: 16px;
+      --radius-pill: 999px;
+      --sidebar-w: 240px;
+      --sidebar-w-collapsed: 60px;
+      --inspector-w: 280px;
+      --toolbar-h: 64px;
+      --row-h-compact: 34px;
+      --row-h: 44px;
+      --row-h-relaxed: 56px;
+      --control-h-sm: 28px;
+      --control-h: 32px;
+      --control-h-lg: 38px;
+      --tap-target: 44px;
+      --dur-instant: 90ms;
+      --dur-fast: 140ms;
+      --dur-normal: 200ms;
+      --dur-slow: 280ms;
+      --dur-slower: 360ms;
+      --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+      --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+      --ease-in: cubic-bezier(0.4, 0, 1, 1);
+      --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+      --z-base: 0;
+      --z-sticky: 10;
+      --z-chrome: 100;
+      --z-popover: 200;
+      --z-modal: 300;
+      --z-toast: 400;
+
+      /* 本页新增：所有尺寸按内容用途命名，间距沿用 4 的倍数标尺。 */
+      --content-max: 1120px;
+      --icon-xs: 12px;
+      --icon-sm: 16px;
+      --icon-md: 20px;
+      --brand-size: 32px;
+      --metric-number-h: 48px;
+      --chart-h: 164px;
+      --axis-w: 40px;
+      --search-w: 180px;
+      --tooltip-w: 120px;
+      --tooltip-h: 64px;
+      --tooltip-half: 60px;
+      --empty-h: 280px;
+      --hairline: 1px;
+      --focus-w: 3px;
+      --focus-offset: 2px;
+      --icon-stroke: 1.65;
+      --chart-stroke: 2.5;
+      --opacity-disabled: 0.45;
+      --dur-reduced: 0.01ms;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        color-scheme: dark;
+        --app-bg: #161719;
+        --surface: #202124;
+        --surface-secondary: #292b2f;
+        --surface-tertiary: #34363b;
+        --surface-hover: rgba(255, 255, 255, 0.035);
+        --surface-selected: rgba(115, 169, 255, 0.12);
+        --surface-inverse: #ededf0;
+        --text-primary: #ededf0;
+        --text-secondary: #aaaeb7;
+        --text-tertiary: #a2a6af;
+        --text-inverse: #202124;
+        --separator: rgba(255, 255, 255, 0.085);
+        --border: rgba(255, 255, 255, 0.11);
+        --border-strong: rgba(255, 255, 255, 0.25);
+        --accent: #73a9ff;
+        --accent-hover: #94beff;
+        --accent-active: #b0ceff;
+        --accent-contrast: #18243a;
+        --accent-weak: rgba(115, 169, 255, 0.09);
+        --focus-ring: rgba(115, 169, 255, 0.65);
+        --success: #77c891;
+        --success-weak: rgba(119, 200, 145, 0.085);
+        --warning: #ffb36b;
+        --danger: #f18e96;
+        --danger-weak: rgba(241, 142, 150, 0.09);
+        --chrome-fill: rgba(37, 37, 40, 0.78);
+        --chrome-fill-fallback: rgba(37, 37, 40, 0.96);
+        --chrome-stroke: rgba(255, 255, 255, 0.1);
+        --shadow-popover: 0 16px 40px rgba(0, 0, 0, 0.4), 0 2px 8px rgba(0, 0, 0, 0.2);
+        --shadow-modal: 0 28px 72px rgba(0, 0, 0, 0.6), 0 4px 16px rgba(0, 0, 0, 0.3);
+        --shadow-raised: 0 1px 2px rgba(0, 0, 0, 0.3);
+      }
+    }
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --app-bg: #161719;
+      --surface: #202124;
+      --surface-secondary: #292b2f;
+      --surface-tertiary: #34363b;
+      --surface-hover: rgba(255, 255, 255, 0.035);
+      --surface-selected: rgba(115, 169, 255, 0.12);
+      --surface-inverse: #ededf0;
+      --text-primary: #ededf0;
+      --text-secondary: #aaaeb7;
+      --text-tertiary: #a2a6af;
+      --text-inverse: #202124;
+      --separator: rgba(255, 255, 255, 0.085);
+      --border: rgba(255, 255, 255, 0.11);
+      --border-strong: rgba(255, 255, 255, 0.25);
+      --accent: #73a9ff;
+      --accent-hover: #94beff;
+      --accent-active: #b0ceff;
+      --accent-contrast: #18243a;
+      --accent-weak: rgba(115, 169, 255, 0.09);
+      --focus-ring: rgba(115, 169, 255, 0.65);
+      --success: #77c891;
+      --success-weak: rgba(119, 200, 145, 0.085);
+      --warning: #ffb36b;
+      --danger: #f18e96;
+      --danger-weak: rgba(241, 142, 150, 0.09);
+      --chrome-fill: rgba(37, 37, 40, 0.78);
+      --chrome-fill-fallback: rgba(37, 37, 40, 0.96);
+      --chrome-stroke: rgba(255, 255, 255, 0.1);
+      --shadow-popover: 0 16px 40px rgba(0, 0, 0, 0.4), 0 2px 8px rgba(0, 0, 0, 0.2);
+      --shadow-modal: 0 28px 72px rgba(0, 0, 0, 0.6), 0 4px 16px rgba(0, 0, 0, 0.3);
+      --shadow-raised: 0 1px 2px rgba(0, 0, 0, 0.3);
+    }
+    @media (max-width: 1023px) { :root { --gutter: var(--space-6); } }
+    @media (max-width: 767px) {
+      :root {
+        --gutter: var(--space-4);
+        --toolbar-h: 60px;
+        --fs-title-1: 24px;
+        --fs-title-2: 19px;
+        --fs-metric: 28px;
+        --fs-metric-primary: 30px;
+        --chart-h: 152px;
+        --axis-w: 32px;
+      }
+    }
+  </style>
+  <style id="base-styles">
+    /* 基于 apple-native-ui/assets/base.css 的内联基础层。内容表面不使用模糊。 */
+    *, *::before, *::after { box-sizing: border-box; }
+    html {
+      background: var(--app-bg); color: var(--text-primary);
+      font-family: var(--font-sans); font-size: var(--fs-body); line-height: var(--lh-normal);
+      -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
+    }
+    body { margin: 0; min-height: 100vh; min-height: 100dvh; }
+    h1, h2, h3, p, figure, dl, dd { margin: 0; }
+    h1 { font-size: var(--fs-title-1); font-weight: var(--fw-semibold); line-height: var(--lh-tight); letter-spacing: var(--tracking-title); }
+    h2 { font-size: var(--fs-title-3); font-weight: var(--fw-semibold); line-height: var(--lh-tight); }
+    button, input, select { font: inherit; color: inherit; }
+    button { cursor: pointer; border: none; padding: 0; background: none; }
+    button:disabled, input:disabled, select:disabled { cursor: not-allowed; opacity: var(--opacity-disabled); }
+    svg { display: block; flex-shrink: 0; }
+    [hidden] { display: none !important; }
+    :where(button, a, input, select, [tabindex]):focus-visible,
+    :where(input, select):focus {
+      outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset);
+    }
+    .visually-hidden {
+      position: absolute; width: var(--hairline); height: var(--hairline); padding: 0;
+      margin: calc(-1 * var(--hairline)); overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0;
+    }
+    .icon { width: var(--icon-sm); height: var(--icon-sm); fill: none; stroke: currentColor; stroke-width: var(--icon-stroke); stroke-linecap: round; stroke-linejoin: round; }
+    .tabular { font-variant-numeric: tabular-nums; }
+    .button {
+      display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
+      min-height: var(--control-h); padding: var(--space-1) var(--space-3); border-radius: var(--radius-control);
+      font-size: var(--fs-body); font-weight: var(--fw-medium); white-space: nowrap;
+      transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+    }
+    .button:hover:not(:disabled) { background: var(--surface-hover); }
+    .button:active:not(:disabled) { background: var(--surface-tertiary); }
+    .button-secondary { background: var(--surface); border: var(--hairline) solid var(--border); }
+    .button-primary { background: var(--accent); color: var(--accent-contrast); }
+    .button-primary:hover:not(:disabled) { background: var(--accent-hover); }
+    .button-primary:active:not(:disabled) { background: var(--accent-active); }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: var(--dur-reduced) !important; animation-iteration-count: 1 !important;
+        transition-duration: var(--dur-reduced) !important; scroll-behavior: auto !important;
+      }
+    }
+  </style>
+  <style id="component-styles">
+    .skip-link {
+      position: fixed; top: var(--space-2); left: var(--space-2); z-index: var(--z-toast);
+      transform: translateY(-200%); padding: var(--space-2) var(--space-4); border-radius: var(--radius-control);
+      background: var(--surface); color: var(--accent); text-decoration: none;
+    }
+    .skip-link:focus { transform: none; }
+    .app-header { background: var(--surface); border-bottom: var(--hairline) solid var(--separator); }
+    .toolbar {
+      max-width: calc(var(--content-max) + var(--gutter) * 2); min-height: var(--toolbar-h);
+      margin-inline: auto; padding-inline: var(--gutter); display: flex; align-items: center;
+      justify-content: space-between; gap: var(--space-4);
+    }
+    .brand { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
+    .brand-mark {
+      width: var(--brand-size); height: var(--brand-size); border-radius: var(--radius-control);
+      background: var(--surface-inverse); color: var(--text-inverse); display: grid; place-items: center;
+    }
+    .brand-mark .icon { width: var(--icon-md); height: var(--icon-md); }
+    .brand-name { font-size: var(--fs-body-lg); font-weight: var(--fw-semibold); letter-spacing: var(--tracking-title); white-space: nowrap; }
+    .brand-divider { height: var(--space-4); width: var(--hairline); background: var(--border); margin-inline: var(--space-1); }
+    .brand-context { color: var(--text-secondary); font-size: var(--fs-secondary); }
+    .toolbar-actions { display: flex; align-items: center; gap: var(--space-4); }
+    .mock-badge { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--text-secondary); font-size: var(--fs-secondary); white-space: nowrap; }
+    .mock-badge .icon { width: var(--icon-xs); height: var(--icon-xs); }
+    .select-wrap { position: relative; display: inline-flex; align-items: center; gap: var(--space-2); }
+    .select-wrap > .icon { position: absolute; left: var(--space-3); pointer-events: none; color: var(--text-secondary); }
+    .select-wrap .chevron { left: auto; right: var(--space-2); width: var(--icon-xs); height: var(--icon-xs); }
+    .select {
+      appearance: none; -webkit-appearance: none; min-height: var(--control-h);
+      border: var(--hairline) solid var(--border); border-radius: var(--radius-control);
+      padding: var(--space-1) var(--space-8) var(--space-1) var(--space-3);
+      background: var(--surface); font-size: var(--fs-secondary); cursor: pointer;
+      transition: background-color var(--dur-fast) var(--ease-out);
+    }
+    .select-with-icon { padding-left: calc(var(--space-3) * 2 + var(--icon-sm)); }
+    .select:hover:not(:disabled) { background: var(--surface-secondary); }
+    .select:active:not(:disabled) { background: var(--surface-tertiary); }
+    .page {
+      width: 100%; max-width: calc(var(--content-max) + var(--gutter) * 2);
+      margin-inline: auto; padding: var(--space-8) var(--gutter) var(--space-6);
+    }
+    .page-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-5); margin-bottom: var(--space-6); }
+    .page-heading p { margin-top: var(--space-2); color: var(--text-secondary); }
+    .snapshot { text-align: right; flex-shrink: 0; }
+    .snapshot-date { font-size: var(--fs-secondary); font-weight: var(--fw-medium); }
+    .snapshot-note { margin-top: var(--space-1); color: var(--text-tertiary); font-size: var(--fs-caption); }
+    .metrics {
+      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+      padding-block: var(--space-6); background: var(--surface); border: var(--hairline) solid var(--border);
+      border-radius: var(--radius-panel); margin-bottom: var(--space-6);
+    }
+    .metric { min-width: 0; padding-inline: var(--space-6); }
+    .metric + .metric { border-left: var(--hairline) solid var(--separator); }
+    .metric dt { color: var(--text-secondary); font-size: var(--fs-secondary); font-weight: var(--fw-medium); }
+    .metric-value {
+      display: flex; align-items: baseline; gap: var(--space-1); height: var(--metric-number-h); margin-top: var(--space-2);
+      font-size: var(--fs-metric); font-weight: var(--fw-semibold); line-height: var(--lh-tight); letter-spacing: var(--tracking-number);
+      font-variant-numeric: tabular-nums;
+    }
+    .metric:first-child .metric-value { font-size: var(--fs-metric-primary); }
+    .metric-unit { font-size: var(--fs-body-lg); font-weight: var(--fw-medium); color: var(--text-secondary); letter-spacing: normal; }
+    .metric-comparison { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); font-size: var(--fs-caption); color: var(--text-secondary); }
+    .metric-delta { display: inline-flex; gap: var(--space-1); align-items: center; font-variant-numeric: tabular-nums; font-weight: var(--fw-medium); }
+    .metric-delta .icon { width: var(--icon-xs); height: var(--icon-xs); }
+    .metric-delta.is-good { color: var(--success); }
+    .panel { border: var(--hairline) solid var(--border); border-radius: var(--radius-panel); background: var(--surface); }
+    .trend-panel { padding: var(--space-6); margin-bottom: var(--space-6); }
+    .panel-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); }
+    .section-note { margin-top: var(--space-1); color: var(--text-secondary); font-size: var(--fs-secondary); }
+    .segmented {
+      display: inline-flex; flex-shrink: 0; gap: var(--space-1); padding: var(--space-1);
+      background: var(--surface-secondary); border-radius: var(--radius-control);
+    }
+    .segment { min-height: var(--control-h-sm); padding-inline: var(--space-3); border-radius: var(--radius-control); color: var(--text-secondary); font-size: var(--fs-secondary); font-weight: var(--fw-medium); transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out); }
+    .segment:hover:not(:disabled) { color: var(--text-primary); background: var(--surface-hover); }
+    .segment:active:not(:disabled) { background: var(--surface-tertiary); }
+    .segment[aria-pressed="true"] { color: var(--text-primary); background: var(--surface); }
+    .chart-overview { display: flex; align-items: baseline; gap: var(--space-2); margin-top: var(--space-5); margin-bottom: var(--space-5); }
+    .chart-total { font-size: var(--fs-title-1); font-weight: var(--fw-semibold); letter-spacing: var(--tracking-title); line-height: var(--lh-tight); }
+    .chart-total-unit { color: var(--text-secondary); font-size: var(--fs-secondary); }
+    .chart-change { margin-left: var(--space-2); color: var(--text-secondary); font-size: var(--fs-caption); }
+    .chart-change strong { font-weight: var(--fw-medium); color: var(--success); }
+    .chart-scroll { overflow-x: auto; overscroll-behavior-x: contain; }
+    .chart-canvas { min-width: 0; padding-top: var(--space-2); }
+    .chart-frame { display: grid; grid-template-columns: var(--axis-w) minmax(0, 1fr); }
+    .y-axis { height: var(--chart-h); display: flex; flex-direction: column; justify-content: space-between; padding-right: var(--space-2); color: var(--text-tertiary); font-size: var(--fs-caption); text-align: right; }
+    .y-axis span { line-height: 1; transform: translateY(-50%); }
+    .y-axis span:last-child { transform: translateY(50%); }
+    .plot { position: relative; min-width: 0; height: var(--chart-h); touch-action: auto; }
+    .plot svg { height: 100%; width: 100%; overflow: visible; }
+    .chart-grid { stroke: var(--separator); stroke-width: var(--hairline); vector-effect: non-scaling-stroke; }
+    .chart-area { fill: var(--accent-weak); }
+    .chart-line { fill: none; stroke: var(--accent); stroke-width: var(--chart-stroke); stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+    .chart-guide { stroke: var(--border-strong); stroke-width: var(--hairline); stroke-dasharray: 3 4; vector-effect: non-scaling-stroke; }
+    .chart-point { fill: var(--surface); stroke: var(--accent); stroke-width: var(--chart-stroke); vector-effect: non-scaling-stroke; }
+    .chart-tooltip {
+      pointer-events: none; position: absolute; z-index: var(--z-popover); width: var(--tooltip-w); min-height: var(--tooltip-h);
+      padding: var(--space-2) var(--space-3); background: var(--surface); border: var(--hairline) solid var(--border);
+      border-radius: var(--radius-control); box-shadow: var(--shadow-popover); font-size: var(--fs-caption); color: var(--text-secondary);
+    }
+    .chart-tooltip strong { display: block; margin-top: var(--space-1); color: var(--text-primary); font-size: var(--fs-body-lg); font-weight: var(--fw-semibold); }
+    .chart-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); margin-left: var(--axis-w); margin-top: var(--space-2); }
+    .day-button { min-width: 0; min-height: var(--control-h); margin-inline: var(--space-1); border-radius: var(--radius-control); font-size: var(--fs-caption); color: var(--text-secondary); font-variant-numeric: tabular-nums; transition: color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out); }
+    .day-button:hover:not(:disabled) { background: var(--surface-hover); color: var(--text-primary); }
+    .day-button:active:not(:disabled) { background: var(--surface-tertiary); }
+    .day-button[aria-pressed="true"] { color: var(--accent); background: var(--accent-weak); font-weight: var(--fw-semibold); }
+    .chart-footer { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-top: var(--space-4); padding-top: var(--space-4); border-top: var(--hairline) solid var(--separator); color: var(--text-secondary); font-size: var(--fs-caption); }
+    .chart-selection { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+    .legend-dot { width: var(--space-2); height: var(--space-2); background: var(--accent); border-radius: var(--radius-pill); }
+    .chart-selection strong { font-weight: var(--fw-semibold); color: var(--text-primary); }
+    .chart-hint { color: var(--text-tertiary); }
+    .records-heading { padding: var(--space-5) var(--space-6); }
+    .record-tools { display: flex; align-items: center; gap: var(--space-2); }
+    .search-box { position: relative; display: flex; align-items: center; width: var(--search-w); }
+    .search-box > .icon { position: absolute; left: var(--space-3); pointer-events: none; color: var(--text-tertiary); }
+    .search-input {
+      width: 100%; min-width: 0; min-height: var(--control-h); border: var(--hairline) solid var(--border); border-radius: var(--radius-control);
+      padding: var(--space-1) var(--space-8); background: var(--surface); font-size: var(--fs-secondary);
+      transition: border-color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
+    }
+    .search-input:hover:not(:disabled) { background: var(--surface-hover); }
+    .search-input::placeholder { color: var(--text-tertiary); opacity: 1; }
+    .search-input::-webkit-search-cancel-button { appearance: none; }
+    .search-clear { position: absolute; right: 0; display: grid; place-items: center; height: var(--control-h); width: var(--control-h); border-radius: var(--radius-control); color: var(--text-secondary); }
+    .search-clear .icon { width: var(--icon-xs); height: var(--icon-xs); }
+    .search-clear:hover:not(:disabled) { color: var(--text-primary); background: var(--surface-hover); }
+    .search-clear:active:not(:disabled) { background: var(--surface-tertiary); }
+    .table-scroll { overflow-x: auto; border-top: var(--hairline) solid var(--separator); }
+    .records-table { width: 100%; border-collapse: collapse; table-layout: fixed; text-align: left; }
+    .records-table col:nth-child(1) { width: 43%; }
+    .records-table col:nth-child(2) { width: 17%; }
+    .records-table col:nth-child(3) { width: 18%; }
+    .records-table col:nth-child(4) { width: 22%; }
+    .records-table th { padding: var(--space-2) var(--space-6); background: var(--surface-hover); color: var(--text-secondary); font-size: var(--fs-caption); font-weight: var(--fw-medium); }
+    .records-table td { height: var(--row-h-relaxed); padding: var(--space-2) var(--space-6); border-top: var(--hairline) solid var(--separator); vertical-align: middle; }
+    .records-table th:nth-child(n+3), .records-table td:nth-child(n+3) { text-align: right; }
+    .records-table tbody tr { transition: background-color var(--dur-fast) var(--ease-out); }
+    .records-table tbody tr:hover { background: var(--surface-hover); }
+    .model-cell { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
+    .model-mark { display: grid; place-items: center; flex-shrink: 0; width: var(--brand-size); height: var(--brand-size); border-radius: var(--radius-control); background: var(--surface-secondary); color: var(--text-secondary); font-family: var(--font-mono); font-size: var(--fs-secondary); font-weight: var(--fw-medium); }
+    .model-info { min-width: 0; }
+    .model-name { display: block; font-weight: var(--fw-medium); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .model-detail { display: block; margin-top: 0; color: var(--text-tertiary); font-size: var(--fs-caption); }
+    .status { display: inline-flex; align-items: center; gap: var(--space-1); padding: var(--space-1) var(--space-2); border-radius: var(--radius-control); font-size: var(--fs-caption); font-weight: var(--fw-medium); white-space: nowrap; }
+    .status .icon { width: var(--icon-xs); height: var(--icon-xs); }
+    .status-success { color: var(--success); background: var(--success-weak); }
+    .status-error { color: var(--danger); background: var(--danger-weak); }
+    .duration { font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .duration-unit { margin-left: var(--space-1); color: var(--text-tertiary); font-size: var(--fs-caption); }
+    .record-time { font-family: var(--font-mono); font-size: var(--fs-secondary); color: var(--text-secondary); white-space: nowrap; }
+    .records-footer { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-6); border-top: var(--hairline) solid var(--separator); color: var(--text-secondary); font-size: var(--fs-caption); }
+    .empty-state { min-height: var(--empty-h); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-2); padding: var(--space-8) var(--space-4); text-align: center; }
+    .empty-state > .icon { width: var(--space-8); height: var(--space-8); color: var(--text-tertiary); margin-bottom: var(--space-2); }
+    .empty-state h3 { margin: 0; font-size: var(--fs-body-lg); font-weight: var(--fw-semibold); }
+    .empty-state p { color: var(--text-secondary); font-size: var(--fs-secondary); }
+    .empty-state .button { margin-top: var(--space-2); }
+    .page-footer { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); padding-top: var(--space-5); color: var(--text-tertiary); font-size: var(--fs-caption); }
+    .footer-source { display: inline-flex; align-items: center; gap: var(--space-2); }
+    .footer-source .icon { width: var(--icon-xs); height: var(--icon-xs); }
+    .data-state { padding: var(--space-8); text-align: center; color: var(--text-secondary); }
+    .error-state { margin-bottom: var(--space-6); border: var(--hairline) solid var(--border); border-radius: var(--radius-panel); background: var(--surface); }
+    .error-state .icon { color: var(--danger); }
+    noscript { display: block; padding: var(--space-5); text-align: center; color: var(--danger); background: var(--surface); }
+    @media (max-width: 1023px) {
+      .metric { padding-inline: var(--space-5); }
+      .metric-comparison { gap: var(--space-1) var(--space-2); }
+      .record-tools { gap: var(--space-2); }
+    }
+    @media (max-width: 767px) {
+      .brand-divider, .brand-context { display: none; }
+      .toolbar-actions { gap: var(--space-3); }
+      .page { padding-top: var(--space-6); }
+      .page-heading { align-items: flex-start; flex-direction: column; gap: var(--space-3); }
+      .snapshot { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); text-align: left; }
+      .snapshot-note { margin: 0; }
+      .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-block: 0; }
+      .metric { padding: var(--space-5); }
+      .metric + .metric { border-left: 0; }
+      .metric:nth-child(2n) { border-left: var(--hairline) solid var(--separator); }
+      .metric:nth-child(n+3) { border-top: var(--hairline) solid var(--separator); }
+      .metric-value { height: auto; min-height: var(--control-h-lg); margin-bottom: var(--space-1); }
+      .trend-panel { padding: var(--space-5) var(--space-4) var(--space-4); }
+      .trend-panel .panel-heading { position: relative; padding-bottom: var(--space-6); }
+      .trend-panel .section-note { position: absolute; left: 0; bottom: 0; white-space: nowrap; }
+      .chart-overview { flex-wrap: wrap; gap: var(--space-1) var(--space-2); }
+      .chart-change { margin-left: auto; }
+      .chart-hint { display: none; }
+      .records-heading { flex-wrap: wrap; padding: var(--space-5) var(--space-4) var(--space-4); }
+      .record-tools { width: 100%; }
+      .search-box { flex: 1; width: auto; min-width: 0; }
+      .record-tools .select { min-width: 0; }
+      .records-table col:nth-child(1) { width: 40%; }
+      .records-table col:nth-child(2) { width: 20%; }
+      .records-table col:nth-child(3) { width: 18%; }
+      .records-table col:nth-child(4) { width: 22%; }
+      .records-table th, .records-table td { padding-inline: var(--space-2); }
+      .records-table th:first-child, .records-table td:first-child { padding-left: var(--space-4); }
+      .records-table th:last-child, .records-table td:last-child { padding-right: var(--space-4); }
+      .model-mark { display: none; }
+      .model-name { font-size: var(--fs-secondary); }
+      .status { padding-inline: var(--space-1); gap: var(--space-1); }
+      .record-time { font-size: var(--fs-caption); }
+      .duration { font-size: var(--fs-secondary); }
+      .duration-unit { display: block; margin-left: 0; line-height: 1; }
+      .records-footer { padding-inline: var(--space-4); }
+      .page-footer { align-items: flex-start; flex-direction: column; gap: var(--space-1); }
+    }
+    @media (max-width: 374px) {
+      .mock-badge { display: none; }
+      .metric { padding: var(--space-4); }
+      .panel-heading { gap: var(--space-2); }
+      .segment { padding-inline: var(--space-2); }
+      .chart-change { width: 100%; margin: var(--space-1) 0 0; }
+      .records-table col:nth-child(1) { width: 36%; }
+      .records-table col:nth-child(2) { width: 20%; }
+      .records-table col:nth-child(3) { width: 19%; }
+      .records-table col:nth-child(4) { width: 25%; }
+    }
+    @media (pointer: coarse) {
+      .select, .search-input, .search-clear, .button, .segment, .day-button { min-height: var(--tap-target); }
+      .chart-canvas { min-width: calc(var(--axis-w) + var(--tap-target) * 7); padding-bottom: var(--space-2); }
+      .day-button { margin-inline: 0; min-width: var(--tap-target); }
+      .search-clear { min-width: var(--tap-target); }
+      .search-input { padding-right: var(--space-12); }
+    }
+    @media (prefers-contrast: more) {
+      .panel, .metrics, .select, .search-input { border-color: var(--border-strong); }
+      .chart-grid { stroke: var(--border-strong); }
+    }
+    @media print {
+      .app-header, .record-tools, .segmented, .chart-tooltip, .chart-hint { display: none; }
+      .page { padding: 0; max-width: none; }
+      .panel, .metrics { break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main-content" data-i18n="ui.a11y.skip">跳至主要内容</a>
+  <svg width="0" height="0" aria-hidden="true" focusable="false" style="position:absolute;overflow:hidden">
+    <defs>
+      <symbol id="i-wave" viewBox="0 0 20 20"><path d="M2 10h2l2-5 4 11 4-13 2 7h2"/></symbol>
+      <symbol id="i-monitor" viewBox="0 0 20 20"><rect x="2.5" y="3" width="15" height="10.5" rx="2"/><path d="M7 17h6m-3-3.5V17"/></symbol>
+      <symbol id="i-sun" viewBox="0 0 20 20"><circle cx="10" cy="10" r="3.5"/><path d="M10 1.5v1.3M10 17.2v1.3M1.5 10h1.3m14.4 0h1.3M4 4l1 1m10 10 1 1M4 16l1-1M15 5l1-1"/></symbol>
+      <symbol id="i-moon" viewBox="0 0 20 20"><path d="M17.2 12.1A7.4 7.4 0 0 1 7.9 2.8a7.5 7.5 0 1 0 9.3 9.3Z"/></symbol>
+      <symbol id="i-chevron" viewBox="0 0 20 20"><path d="m6 8 4 4 4-4"/></symbol>
+      <symbol id="i-flask" viewBox="0 0 20 20"><path d="M7 2h6M8 2v5L3.5 15a2 2 0 0 0 1.7 3h9.6a2 2 0 0 0 1.7-3L12 7V2M6 11h8"/></symbol>
+      <symbol id="i-search" viewBox="0 0 20 20"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m12.5 12.5 4.5 4.5"/></symbol>
+      <symbol id="i-close" viewBox="0 0 20 20"><path d="m5 5 10 10M15 5 5 15"/></symbol>
+      <symbol id="i-check" viewBox="0 0 20 20"><path d="m4.5 10 3.5 3.5 7.5-7.5"/></symbol>
+      <symbol id="i-up" viewBox="0 0 20 20"><path d="M10 16V4m-5 5 5-5 5 5"/></symbol>
+      <symbol id="i-down" viewBox="0 0 20 20"><path d="M10 4v12m-5-5 5 5 5-5"/></symbol>
+      <symbol id="i-local" viewBox="0 0 20 20"><rect x="3" y="4" width="14" height="12" rx="2"/><path d="m6 8 2 2-2 2m5 0h3"/></symbol>
+      <symbol id="i-alert" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.5"/><path d="M10 5.5v5m0 3h.01"/></symbol>
+      <symbol id="i-empty" viewBox="0 0 20 20"><path d="M5 2.5h7l3 3v12H5zM12 2.5v4h3M8 10h4m-4 3h3"/></symbol>
+    </defs>
+  </svg>
+  <header class="app-header">
+    <div class="toolbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"><svg class="icon"><use href="#i-wave"/></svg></span>
+        <span class="brand-name">Local Meter</span>
+        <span class="brand-divider" aria-hidden="true"></span>
+        <span class="brand-context" data-i18n="ui.header.workspace">本机工作空间</span>
+      </div>
+      <div class="toolbar-actions">
+        <span class="mock-badge"><svg class="icon" aria-hidden="true"><use href="#i-flask"/></svg><span data-i18n="ui.header.mock">模拟数据</span></span>
+        <label class="select-wrap">
+          <span class="visually-hidden" data-i18n="ui.theme.label">选择外观</span>
+          <svg class="icon" aria-hidden="true"><use id="theme-icon" href="#i-monitor"/></svg>
+          <select class="select select-with-icon" id="theme-select" aria-label="选择外观">
+            <option value="system" data-i18n="ui.theme.system">跟随系统</option>
+            <option value="light" data-i18n="ui.theme.light">浅色外观</option>
+            <option value="dark" data-i18n="ui.theme.dark">深色外观</option>
+          </select>
+          <svg class="icon chevron" aria-hidden="true"><use href="#i-chevron"/></svg>
+        </label>
+      </div>
+    </div>
+  </header>
+  <noscript>请启用 JavaScript 以显示本地模拟数据。此页面不需要联网。</noscript>
+  <main class="page" id="main-content" tabindex="-1" aria-busy="true">
+    <div class="page-heading">
+      <div>
+        <h1 data-i18n="ui.page.title">本地模型用量</h1>
+        <p data-i18n="ui.page.subtitle">每一次调用，都有迹可循。</p>
+      </div>
+      <div class="snapshot">
+        <div class="snapshot-date tabular" id="snapshot-date">—</div>
+        <div class="snapshot-note" id="snapshot-note">本地模拟快照</div>
+      </div>
+    </div>
+    <div class="error-state empty-state" id="dashboard-error" role="alert" hidden>
+      <svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg>
+      <h2 data-i18n="ui.error.title">暂时无法显示数据</h2>
+      <p data-i18n="ui.error.body">请重新载入本地模拟数据。</p>
+      <button class="button button-secondary" id="retry-button" type="button" data-i18n="ui.error.retry">重新载入</button>
+    </div>
+    <div id="dashboard-content">
+      <section aria-labelledby="metrics-heading">
+        <h2 class="visually-hidden" id="metrics-heading" data-i18n="ui.metrics.heading">今日关键指标</h2>
+        <dl class="metrics" id="metrics"></dl>
+      </section>
+      <section class="panel trend-panel" aria-labelledby="trend-heading">
+        <div class="panel-heading">
+          <div>
+            <h2 id="trend-heading" data-i18n="ui.trend.title">调用趋势</h2>
+            <p class="section-note" id="trend-range">最近 7 天</p>
+          </div>
+          <div class="segmented" role="group" aria-label="选择趋势指标">
+            <button class="segment" type="button" data-metric="calls" aria-pressed="true" data-i18n="ui.trend.calls">调用次数</button>
+            <button class="segment" type="button" data-metric="tokens" aria-pressed="false" data-i18n="ui.trend.tokens">Token</button>
+          </div>
+        </div>
+        <div class="chart-overview">
+          <strong class="chart-total tabular" id="chart-total">—</strong>
+          <span class="chart-total-unit" id="chart-unit">次调用</span>
+          <span class="chart-change" id="chart-change"></span>
+        </div>
+        <figure aria-labelledby="trend-heading" aria-describedby="chart-description">
+          <figcaption class="visually-hidden" id="chart-description"></figcaption>
+          <div class="chart-scroll">
+          <div class="chart-canvas">
+          <div class="chart-frame">
+            <div class="y-axis tabular" id="y-axis" aria-hidden="true"></div>
+            <div class="plot" id="chart-plot">
+              <div class="data-state" id="chart-loading" role="status" data-i18n="ui.state.loading">正在准备本地数据…</div>
+              <svg id="trend-svg" viewBox="0 0 1000 200" preserveAspectRatio="none" aria-hidden="true">
+                <g id="chart-grid"></g>
+                <path class="chart-area" id="chart-area"/>
+                <path class="chart-line" id="chart-line"/>
+                <line class="chart-guide" id="chart-guide" y1="0" y2="200"/>
+                <ellipse class="chart-point" id="chart-point" rx="4.5" ry="4.5"/>
+              </svg>
+              <div class="chart-tooltip" id="chart-tooltip" aria-hidden="true" hidden><span id="tooltip-date"></span><strong id="tooltip-value" class="tabular"></strong></div>
+            </div>
+          </div>
+          <div class="chart-days" id="chart-days" role="group" aria-label="选择日期，使用左右方向键切换"></div>
+          </div>
+          </div>
+        </figure>
+        <div class="chart-footer">
+          <div class="chart-selection"><span class="legend-dot" aria-hidden="true"></span><span id="selected-date"></span><strong class="tabular" id="selected-value"></strong></div>
+          <span class="chart-hint" data-i18n="ui.trend.hint">悬停或选择日期查看明细</span>
+        </div>
+        <div class="visually-hidden" id="chart-announcement" role="status" aria-live="polite"></div>
+      </section>
+      <section class="panel records-panel" aria-labelledby="records-heading">
+        <div class="panel-heading records-heading">
+          <div>
+            <h2 id="records-heading" data-i18n="ui.records.title">最近调用</h2>
+            <p class="section-note" data-i18n="ui.records.subtitle">最近 10 条 · 按时间倒序</p>
+          </div>
+          <div class="record-tools">
+            <label class="search-box">
+              <span class="visually-hidden" data-i18n="ui.records.searchLabel">搜索模型名称或规格</span>
+              <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+              <input class="search-input" id="model-search" type="search" placeholder="搜索模型" autocomplete="off" spellcheck="false" aria-controls="records-table records-empty">
+              <button class="search-clear" id="search-clear" type="button" aria-label="清空搜索" hidden><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+            </label>
+            <label class="select-wrap">
+              <span class="visually-hidden" data-i18n="ui.records.filterLabel">筛选调用状态</span>
+              <select class="select" id="status-filter" aria-controls="records-table records-empty">
+                <option value="all" data-i18n="ui.records.all">全部状态</option>
+                <option value="success" data-i18n="ui.records.success">成功</option>
+                <option value="error" data-i18n="ui.records.error">失败</option>
+              </select>
+              <svg class="icon chevron" aria-hidden="true"><use href="#i-chevron"/></svg>
+            </label>
+          </div>
+        </div>
+        <div class="table-scroll">
+          <table class="records-table" id="records-table">
+            <caption class="visually-hidden" data-i18n="ui.records.caption">最新 10 条本地模型调用记录，时间使用中国标准时间。</caption>
+            <colgroup><col><col><col><col></colgroup>
+            <thead><tr><th scope="col" data-i18n="ui.records.model">模型名</th><th scope="col" data-i18n="ui.records.status">状态</th><th scope="col" data-i18n="ui.records.duration">耗时</th><th scope="col" data-i18n="ui.records.time">时间</th></tr></thead>
+            <tbody id="records-body"><tr><td colspan="4" data-i18n="ui.state.loading">正在准备本地数据…</td></tr></tbody>
+          </table>
+          <div class="empty-state" id="records-empty" hidden>
+            <svg class="icon" aria-hidden="true"><use id="empty-icon" href="#i-search"/></svg>
+            <h3 id="empty-title">没有找到匹配的调用</h3>
+            <p id="empty-description">试试其他模型名称，或清除筛选条件。</p>
+            <button class="button button-secondary" id="reset-filters" type="button" data-i18n="ui.records.reset">清除筛选</button>
+          </div>
+        </div>
+        <div class="records-footer">
+          <span id="record-count" role="status" aria-live="polite">—</span>
+          <span data-i18n="ui.records.timezone">时间为 UTC+8</span>
+        </div>
+      </section>
+    </div>
+    <footer class="page-footer">
+      <span class="footer-source"><svg class="icon" aria-hidden="true"><use href="#i-local"/></svg><span data-i18n="ui.footer.local">本地演示 · 数据保存在此文件中</span></span>
+      <span id="theme-status">外观跟随系统</span>
+    </footer>
+  </main>
+  <script>
+    (() => {
+      'use strict';
+
+      /* 全部业务数据都在这里。固定快照，不使用网络、计时刷新或随机数。 */
+      const MOCK = {
+        snapshot: '2026-12-10T09:42:18+08:00',
+        today: { calls: 1248, tokens: 2480000, latency: 842, failures: 8 },
+        yesterday: { calls: 1096, tokens: 2160000, latency: 918, failures: 12 },
+        previousWeek: { calls: 5905, tokens: 11840000 },
+        days: [
+          { date: '2026-12-04', calls: 684, tokens: 1240000 },
+          { date: '2026-12-05', calls: 902, tokens: 1680000 },
+          { date: '2026-12-06', calls: 776, tokens: 1420000 },
+          { date: '2026-12-07', calls: 1064, tokens: 1970000 },
+          { date: '2026-12-08', calls: 1236, tokens: 2240000 },
+          { date: '2026-12-09', calls: 1096, tokens: 2160000 },
+          { date: '2026-12-10', calls: 1248, tokens: 2480000 }
+        ],
+        records: [
+          { model: 'Qwen3', spec: '8B · Q4_K_M', mark: 'Q', status: 'success', duration: 768, time: '2026-12-10T09:41:58+08:00' },
+          { model: 'DeepSeek R1', spec: '14B · Q4_K_M', mark: 'D', status: 'success', duration: 1426, time: '2026-12-10T09:41:32+08:00' },
+          { model: 'Llama 3.2', spec: '3B · Q8_0', mark: 'L', status: 'success', duration: 324, time: '2026-12-10T09:41:09+08:00' },
+          { model: 'Qwen3', spec: '8B · Q4_K_M', mark: 'Q', status: 'success', duration: 812, time: '2026-12-10T09:40:46+08:00' },
+          { model: 'Gemma 3', spec: '12B · Q4_K_M', mark: 'G', status: 'error', duration: 10000, time: '2026-12-10T09:40:18+08:00', error: '模型响应超时' },
+          { model: 'DeepSeek R1', spec: '14B · Q4_K_M', mark: 'D', status: 'success', duration: 1284, time: '2026-12-10T09:39:51+08:00' },
+          { model: 'Qwen3', spec: '8B · Q4_K_M', mark: 'Q', status: 'success', duration: 691, time: '2026-12-10T09:39:24+08:00' },
+          { model: 'Llama 3.2', spec: '3B · Q8_0', mark: 'L', status: 'success', duration: 286, time: '2026-12-10T09:38:57+08:00' },
+          { model: 'Gemma 3', spec: '12B · Q4_K_M', mark: 'G', status: 'success', duration: 936, time: '2026-12-10T09:38:32+08:00' },
+          { model: 'Qwen3', spec: '8B · Q4_K_M', mark: 'Q', status: 'success', duration: 784, time: '2026-12-10T09:38:06+08:00' }
+        ]
+      };
+
+      // 文案使用 ui.模块.元素 键；添加英文词典即可复用。对外不暴露业务状态。
+      const LOCALE = 'zh-CN';
+      const MESSAGES = {
+        'zh-CN': {
+          'ui.a11y.skip': '跳至主要内容',
+          'ui.header.workspace': '本机工作空间', 'ui.header.mock': '模拟数据',
+          'ui.theme.label': '选择外观', 'ui.theme.system': '跟随系统', 'ui.theme.light': '浅色外观', 'ui.theme.dark': '深色外观',
+          'ui.theme.statusSystem': '外观跟随系统', 'ui.theme.statusManual': '已设为{appearance}',
+          'ui.theme.lightName': '浅色', 'ui.theme.darkName': '深色', 'ui.theme.sessionOnly': '（仅本次生效，浏览器未允许保存）',
+          'ui.theme.announcement': '外观已切换：{appearance}',
+          'ui.page.title': '本地模型用量', 'ui.page.subtitle': '每一次调用，都有迹可循。',
+          'ui.page.snapshot': '截至 {time} · 模拟快照',
+          'ui.metrics.heading': '今日关键指标', 'ui.metrics.calls': '今日调用次数', 'ui.metrics.tokens': 'Token 消耗',
+          'ui.metrics.latency': '平均延迟', 'ui.metrics.failure': '失败率', 'ui.metrics.vs': '较昨日',
+          'ui.metrics.change': '{direction} {value}', 'ui.metrics.increase': '增加', 'ui.metrics.decrease': '减少',
+          'ui.metrics.percentPoint': '{value} 个百分点', 'ui.metrics.noBaseline': '暂无昨日对比',
+          'ui.metrics.callsTitle': '今日 {today} 次，昨日 {yesterday} 次',
+          'ui.metrics.tokensTitle': '今日 {today} Token，昨日 {yesterday} Token',
+          'ui.metrics.latencyTitle': '今日平均 {today} 毫秒，昨日 {yesterday} 毫秒',
+          'ui.metrics.failureTitle': '今日 {failures}/{calls} 次失败；失败率的变化以百分点计',
+          'ui.trend.title': '调用趋势', 'ui.trend.range': '最近 7 天 · {start} — {end}',
+          'ui.trend.calls': '调用次数', 'ui.trend.tokens': 'Token', 'ui.trend.metricLabel': '选择趋势指标',
+          'ui.trend.callsUnit': '次调用', 'ui.trend.tokensUnit': 'Token', 'ui.trend.callsValue': '{value} 次',
+          'ui.trend.tokensValue': '{value} Token', 'ui.trend.previous': '较前 7 天 ',
+          'ui.trend.hint': '悬停或选择日期查看明细', 'ui.trend.today': '今天',
+          'ui.trend.description': '{metric}，{details}。可通过下方日期按钮或左右方向键查看每日数据。',
+          'ui.trend.dayLabel': '{date}，{value}', 'ui.trend.daysLabel': '选择日期，使用左右方向键切换',
+          'ui.trend.selectionToday': '{date} · 今天',
+          'ui.records.title': '最近调用', 'ui.records.subtitle': '最近 10 条 · 按时间倒序',
+          'ui.records.searchLabel': '搜索模型名称或规格', 'ui.records.searchPlaceholder': '搜索模型',
+          'ui.records.clearSearch': '清空搜索', 'ui.records.filterLabel': '筛选调用状态',
+          'ui.records.all': '全部状态', 'ui.records.success': '成功', 'ui.records.error': '失败',
+          'ui.records.model': '模型名', 'ui.records.status': '状态', 'ui.records.duration': '耗时', 'ui.records.time': '时间',
+          'ui.records.caption': '最新 10 条本地模型调用记录，时间使用中国标准时间。',
+          'ui.records.count': '显示 {visible} 条，共 {total} 条', 'ui.records.timezone': '时间为 UTC+8',
+          'ui.records.emptyTitle': '还没有调用记录', 'ui.records.emptyBody': '模型调用后，记录会显示在这里。',
+          'ui.records.noResultsTitle': '没有找到匹配的调用', 'ui.records.noResultsBody': '试试其他模型名称，或清除筛选条件。',
+          'ui.records.reset': '清除筛选', 'ui.records.ms': 'ms', 'ui.records.seconds': 's',
+          'ui.error.title': '暂时无法显示数据', 'ui.error.body': '请重新载入本地模拟数据。', 'ui.error.retry': '重新载入',
+          'ui.state.loading': '正在准备本地数据…', 'ui.footer.local': '本地演示 · 数据保存在此文件中'
+        },
+        en: { /* English copy can be added here without changing render functions. */ }
+      };
+      const t = (key, params = {}) => (MESSAGES[LOCALE][key] || MESSAGES['zh-CN'][key] || key)
+        .replace(/\{(\w+)\}/g, (_, name) => String(params[name] ?? ''));
+      const $ = (id) => document.getElementById(id);
+      const number = new Intl.NumberFormat(LOCALE);
+      const decimal = new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+      const clock = new Intl.DateTimeFormat(LOCALE, { timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+      const longDate = new Intl.DateTimeFormat(LOCALE, { timeZone: 'Asia/Shanghai', year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' });
+      const shortDate = new Intl.DateTimeFormat(LOCALE, { timeZone: 'Asia/Shanghai', month: 'long', day: 'numeric' });
+      const dateObject = (date) => new Date(`${date}T12:00:00+08:00`);
+      const compact = (value) => value >= 1000000
+        ? `${(value / 1000000).toFixed(2).replace(/\.?0+$/, '')}M`
+        : value >= 1000 ? `${(value / 1000).toFixed(1).replace(/\.0$/, '')}k` : number.format(value);
+      const icon = (name, className = '') => `<svg class="icon ${className}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
+      const escapeHTML = (value) => String(value).replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
+      const state = { metric: 'calls', selectedDay: MOCK.days.length - 1, points: [], rows: [], theme: 'system', storageAvailable: true };
+      const systemTheme = window.matchMedia('(prefers-color-scheme: dark)');
+
+      function localize() {
+        document.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = t(el.dataset.i18n); });
+        $('theme-select').setAttribute('aria-label', t('ui.theme.label'));
+        $('model-search').placeholder = t('ui.records.searchPlaceholder');
+        $('search-clear').setAttribute('aria-label', t('ui.records.clearSearch'));
+        $('chart-days').setAttribute('aria-label', t('ui.trend.daysLabel'));
+        document.querySelector('.segmented').setAttribute('aria-label', t('ui.trend.metricLabel'));
+      }
+
+      function applyTheme(preference, persist = false) {
+        state.theme = ['light', 'dark'].includes(preference) ? preference : 'system';
+        if (state.theme === 'system') delete document.documentElement.dataset.theme;
+        else document.documentElement.dataset.theme = state.theme;
+        if (persist) {
+          try { localStorage.setItem('local-meter.appearance', state.theme); state.storageAvailable = true; }
+          catch (_) { state.storageAvailable = false; }
+        }
+        $('theme-select').value = state.theme;
+        $('theme-icon').setAttribute('href', `#i-${state.theme === 'system' ? 'monitor' : state.theme === 'light' ? 'sun' : 'moon'}`);
+        const effective = state.theme === 'system' ? (systemTheme.matches ? 'dark' : 'light') : state.theme;
+        const appearance = t(`ui.theme.${effective}Name`);
+        $('theme-status').textContent = t(state.theme === 'system' ? 'ui.theme.statusSystem' : 'ui.theme.statusManual', { appearance })
+          + (!state.storageAvailable && persist ? t('ui.theme.sessionOnly') : '');
+      }
+
+      function metricMarkup(label, value, unit, delta, options = {}) {
+        const direction = delta < 0 ? 'decrease' : 'increase';
+        const deltaText = options.points ? t('ui.metrics.percentPoint', { value: Math.abs(delta).toFixed(2) }) : `${decimal.format(Math.abs(delta))}%`;
+        const comparison = Number.isFinite(delta)
+          ? `<span class="metric-delta${options.good ? ' is-good' : ''}">${icon(delta < 0 ? 'down' : 'up')}<span class="visually-hidden">${t(`ui.metrics.${direction}`)}</span><span>${escapeHTML(deltaText)}</span></span><span>${t('ui.metrics.vs')}</span>`
+          : `<span>${t('ui.metrics.noBaseline')}</span>`;
+        return `<div class="metric" title="${escapeHTML(options.title || '')}"><dt>${t(label)}</dt><dd class="metric-value">${escapeHTML(value)}${unit ? `<span class="metric-unit">${escapeHTML(unit)}</span>` : ''}</dd><dd class="metric-comparison">${comparison}</dd></div>`;
+      }
+
+      function renderMetrics() {
+        const { today: a, yesterday: b } = MOCK;
+        const change = (x, y) => y ? (x - y) / y * 100 : NaN;
+        const rateA = a.calls ? a.failures / a.calls * 100 : 0;
+        const rateB = b.calls ? b.failures / b.calls * 100 : 0;
+        $('metrics').innerHTML = [
+          metricMarkup('ui.metrics.calls', number.format(a.calls), '', change(a.calls, b.calls), { title: t('ui.metrics.callsTitle', { today: number.format(a.calls), yesterday: number.format(b.calls) }) }),
+          metricMarkup('ui.metrics.tokens', (a.tokens / 1000000).toFixed(2), 'M', change(a.tokens, b.tokens), { title: t('ui.metrics.tokensTitle', { today: number.format(a.tokens), yesterday: number.format(b.tokens) }) }),
+          metricMarkup('ui.metrics.latency', number.format(a.latency), 'ms', change(a.latency, b.latency), { good: a.latency < b.latency, title: t('ui.metrics.latencyTitle', { today: a.latency, yesterday: b.latency }) }),
+          metricMarkup('ui.metrics.failure', rateA.toFixed(2), '%', b.calls ? rateA - rateB : NaN, { points: true, good: rateA < rateB, title: t('ui.metrics.failureTitle', { failures: a.failures, calls: a.calls }) })
+        ].join('');
+      }
+
+      // 单调三次插值：保留实际数据起伏，避免折线曲线在相邻值之间过冲。
+      function monotonePath(points) {
+        if (!points.length) return '';
+        if (points.length === 1) return `M${points[0].x},${points[0].y}`;
+        const slopes = points.slice(1).map((point, i) => (point.y - points[i].y) / (point.x - points[i].x));
+        const tangents = points.map((_, i) => {
+          if (i === 0) return slopes[0];
+          if (i === points.length - 1) return slopes[slopes.length - 1];
+          return slopes[i - 1] * slopes[i] <= 0 ? 0 : 2 / (1 / slopes[i - 1] + 1 / slopes[i]);
+        });
+        return points.reduce((path, point, i) => {
+          if (!i) return `M${point.x},${point.y}`;
+          const prev = points[i - 1];
+          const dx = (point.x - prev.x) / 3;
+          return `${path} C${prev.x + dx},${prev.y + tangents[i - 1] * dx} ${point.x - dx},${point.y - tangents[i] * dx} ${point.x},${point.y}`;
+        }, '');
+      }
+
+      function chartValue(day, metric = state.metric) {
+        return t(metric === 'calls' ? 'ui.trend.callsValue' : 'ui.trend.tokensValue', { value: metric === 'calls' ? number.format(day.calls) : compact(day.tokens) });
+      }
+
+      function updatePointSize() {
+        const rect = $('chart-plot').getBoundingClientRect();
+        // SVG 在不同屏幕上独立伸缩：补偿比例，保证数据点始终为圆形。
+        if (rect.width && rect.height) {
+          $('chart-point').setAttribute('rx', String(4 * 1000 / rect.width));
+          $('chart-point').setAttribute('ry', String(4 * 200 / rect.height));
+        }
+      }
+
+      function showDay(index, showTooltip = false, announce = false) {
+        const day = MOCK.days[index];
+        const point = state.points[index];
+        if (!day || !point) return;
+        const date = shortDate.format(dateObject(day.date));
+        const value = chartValue(day);
+        $('chart-guide').setAttribute('x1', point.x);
+        $('chart-guide').setAttribute('x2', point.x);
+        $('chart-point').setAttribute('cx', point.x);
+        $('chart-point').setAttribute('cy', point.y);
+        $('selected-date').textContent = index === MOCK.days.length - 1 ? t('ui.trend.selectionToday', { date }) : date;
+        $('selected-value').textContent = value;
+        $('tooltip-date').textContent = date;
+        $('tooltip-value').textContent = value;
+        const tooltip = $('chart-tooltip');
+        tooltip.hidden = !showTooltip;
+        tooltip.style.left = `clamp(0px, calc(${point.x / 10}% - var(--tooltip-half)), calc(100% - var(--tooltip-w)))`;
+        tooltip.style.top = `max(0px, calc(${point.y / 2}% - var(--tooltip-h) - var(--space-3)))`;
+        if (announce) $('chart-announcement').textContent = t('ui.trend.dayLabel', { date, value });
+      }
+
+      function selectDay(index, focus = false) {
+        state.selectedDay = Math.max(0, Math.min(MOCK.days.length - 1, index));
+        document.querySelectorAll('.day-button').forEach((button, i) => {
+          button.setAttribute('aria-pressed', String(i === state.selectedDay));
+          button.tabIndex = i === state.selectedDay ? 0 : -1;
+        });
+        showDay(state.selectedDay, focus, true);
+        if (focus) $('chart-days').children[state.selectedDay]?.focus();
+      }
+
+      function renderChart() {
+        const days = MOCK.days;
+        if (!days.length) throw new Error('Local chart data is empty');
+        const metric = state.metric;
+        const values = days.map((day) => day[metric]);
+        const max = Math.max(...values, 1);
+        const step = metric === 'calls' ? 400 : 750000;
+        const ceiling = Math.max(step * 4, Math.ceil(max / step) * step);
+        const total = values.reduce((sum, value) => sum + value, 0);
+        const baseline = MOCK.previousWeek[metric];
+        const delta = baseline ? (total - baseline) / baseline * 100 : 0;
+        $('chart-total').textContent = metric === 'calls' ? number.format(total) : compact(total);
+        $('chart-unit').textContent = t(metric === 'calls' ? 'ui.trend.callsUnit' : 'ui.trend.tokensUnit');
+        $('chart-change').replaceChildren(document.createTextNode(t('ui.trend.previous')));
+        const change = document.createElement('strong');
+        change.textContent = `${delta < 0 ? '−' : '+'}${decimal.format(Math.abs(delta))}%`;
+        $('chart-change').append(change);
+        $('chart-description').textContent = t('ui.trend.description', {
+          metric: t(`ui.trend.${metric}`),
+          details: days.map((day) => `${shortDate.format(dateObject(day.date))} ${chartValue(day)}`).join('；')
+        });
+        $('y-axis').innerHTML = Array.from({ length: 5 }, (_, i) => `<span>${escapeHTML(metric === 'calls' ? number.format(ceiling * (1 - i / 4)) : compact(ceiling * (1 - i / 4)))}</span>`).join('');
+        $('chart-grid').innerHTML = Array.from({ length: 5 }, (_, i) => `<line class="chart-grid" x1="0" y1="${i * 50}" x2="1000" y2="${i * 50}"/>`).join('');
+        state.points = values.map((value, i) => ({ x: (i + 0.5) / days.length * 1000, y: 200 - value / ceiling * 200 }));
+        const path = monotonePath(state.points);
+        $('chart-line').setAttribute('d', path);
+        $('chart-area').setAttribute('d', `${path} L${state.points.at(-1).x},200 L${state.points[0].x},200 Z`);
+        $('chart-days').innerHTML = days.map((day, i) => {
+          const label = i === days.length - 1 ? t('ui.trend.today') : `${day.date.slice(5, 7)}/${day.date.slice(8)}`;
+          const ariaLabel = t('ui.trend.dayLabel', { date: shortDate.format(dateObject(day.date)), value: chartValue(day) });
+          return `<button class="day-button" type="button" data-day="${i}" tabindex="${i === state.selectedDay ? 0 : -1}" aria-pressed="${i === state.selectedDay}" aria-label="${escapeHTML(ariaLabel)}">${escapeHTML(label)}</button>`;
+        }).join('');
+        document.querySelectorAll('[data-metric]').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.metric === metric)));
+        $('chart-loading').hidden = true;
+        showDay(state.selectedDay);
+        updatePointSize();
+      }
+
+      function renderRecords() {
+        const query = $('model-search').value.trim().toLocaleLowerCase(LOCALE);
+        const filter = $('status-filter').value;
+        const records = state.rows.filter((row) => `${row.model} ${row.spec}`.toLocaleLowerCase(LOCALE).includes(query) && (filter === 'all' || row.status === filter));
+        $('search-clear').hidden = !$('model-search').value;
+        $('records-body').innerHTML = records.map((row) => {
+          const isSuccess = row.status === 'success';
+          const date = new Date(row.time);
+          const duration = row.duration >= 10000 ? { value: decimal.format(row.duration / 1000), unit: t('ui.records.seconds') } : { value: number.format(row.duration), unit: t('ui.records.ms') };
+          return `<tr>
+            <td><div class="model-cell"><span class="model-mark" aria-hidden="true">${escapeHTML(row.mark)}</span><div class="model-info"><span class="model-name" title="${escapeHTML(row.model)}">${escapeHTML(row.model)}</span><span class="model-detail">${escapeHTML(row.spec)}</span></div></div></td>
+            <td><span class="status ${isSuccess ? 'status-success' : 'status-error'}"${row.error ? ` title="${escapeHTML(row.error)}"` : ''}>${icon(isSuccess ? 'check' : 'close')}${t(isSuccess ? 'ui.records.success' : 'ui.records.error')}${row.error ? `<span class="visually-hidden">：${escapeHTML(row.error)}</span>` : ''}</span></td>
+            <td class="duration" title="${escapeHTML(`${number.format(row.duration)} ms`)}">${escapeHTML(duration.value)}<span class="duration-unit">${duration.unit}</span></td>
+            <td><time class="record-time" datetime="${escapeHTML(row.time)}" title="${escapeHTML(`${longDate.format(date)} ${clock.format(date)} UTC+8`)}">${clock.format(date)}</time></td>
+          </tr>`;
+        }).join('');
+        $('record-count').textContent = t('ui.records.count', { visible: records.length, total: state.rows.length });
+        $('records-table').hidden = !records.length;
+        $('records-empty').hidden = Boolean(records.length);
+        const filtered = Boolean(query || filter !== 'all');
+        $('empty-title').textContent = t(filtered ? 'ui.records.noResultsTitle' : 'ui.records.emptyTitle');
+        $('empty-description').textContent = t(filtered ? 'ui.records.noResultsBody' : 'ui.records.emptyBody');
+        $('empty-icon').setAttribute('href', filtered ? '#i-search' : '#i-empty');
+        $('reset-filters').hidden = !filtered;
+      }
+
+      function resetFilters() {
+        $('model-search').value = '';
+        $('status-filter').value = 'all';
+        renderRecords();
+        $('model-search').focus();
+      }
+
+      function renderDashboard() {
+        $('main-content').setAttribute('aria-busy', 'true');
+        try {
+          state.rows = [...MOCK.records].sort((a, b) => Date.parse(b.time) - Date.parse(a.time)).slice(0, 10);
+          const snapshot = new Date(MOCK.snapshot);
+          $('snapshot-date').textContent = longDate.format(snapshot);
+          $('snapshot-note').textContent = t('ui.page.snapshot', { time: clock.format(snapshot) });
+          $('trend-range').textContent = t('ui.trend.range', { start: shortDate.format(dateObject(MOCK.days[0].date)), end: shortDate.format(dateObject(MOCK.days.at(-1).date)) });
+          renderMetrics();
+          renderChart();
+          renderRecords();
+          $('dashboard-content').hidden = false;
+          $('dashboard-error').hidden = true;
+        } catch (error) {
+          $('dashboard-content').hidden = true;
+          $('dashboard-error').hidden = false;
+          console.error('Local Meter render failed:', error);
+        } finally { $('main-content').setAttribute('aria-busy', 'false'); }
+      }
+
+      localize();
+      let savedTheme = 'system';
+      try { savedTheme = localStorage.getItem('local-meter.appearance') || 'system'; }
+      catch (_) { state.storageAvailable = false; }
+      applyTheme(savedTheme);
+      $('theme-select').addEventListener('change', (event) => applyTheme(event.target.value, true));
+      if (systemTheme.addEventListener) systemTheme.addEventListener('change', () => { if (state.theme === 'system') applyTheme('system'); });
+      else systemTheme.addListener(() => { if (state.theme === 'system') applyTheme('system'); });
+      window.addEventListener('storage', (event) => { if (event.key === 'local-meter.appearance' || event.key === null) applyTheme(event.newValue || 'system'); });
+      document.querySelectorAll('[data-metric]').forEach((button) => button.addEventListener('click', () => {
+        state.metric = button.dataset.metric;
+        renderChart();
+        showDay(state.selectedDay, false, true);
+      }));
+      $('chart-days').addEventListener('click', (event) => {
+        const button = event.target.closest('[data-day]');
+        if (button) selectDay(Number(button.dataset.day));
+      });
+      $('chart-days').addEventListener('focusin', (event) => {
+        const button = event.target.closest('[data-day]');
+        if (button) selectDay(Number(button.dataset.day));
+      });
+      $('chart-days').addEventListener('focusout', (event) => {
+        if (!$('chart-days').contains(event.relatedTarget)) $('chart-tooltip').hidden = true;
+      });
+      $('chart-days').addEventListener('keydown', (event) => {
+        if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+        event.preventDefault();
+        const next = event.key === 'Home' ? 0 : event.key === 'End' ? MOCK.days.length - 1 : state.selectedDay + (event.key === 'ArrowRight' ? 1 : -1);
+        selectDay(next, true);
+      });
+      const pointFromEvent = (event) => {
+        const rect = $('chart-plot').getBoundingClientRect();
+        return Math.max(0, Math.min(MOCK.days.length - 1, Math.floor((event.clientX - rect.left) / rect.width * MOCK.days.length)));
+      };
+      $('chart-plot').addEventListener('pointermove', (event) => { if (event.pointerType !== 'touch') showDay(pointFromEvent(event), true); });
+      $('chart-plot').addEventListener('pointerleave', () => showDay(state.selectedDay));
+      $('chart-plot').addEventListener('click', (event) => { selectDay(pointFromEvent(event)); showDay(state.selectedDay, true); });
+      $('model-search').addEventListener('input', renderRecords);
+      $('model-search').addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') { event.preventDefault(); $('model-search').value = ''; renderRecords(); }
+      });
+      $('search-clear').addEventListener('click', () => { $('model-search').value = ''; renderRecords(); $('model-search').focus(); });
+      $('status-filter').addEventListener('change', renderRecords);
+      $('reset-filters').addEventListener('click', resetFilters);
+      $('retry-button').addEventListener('click', () => { renderDashboard(); if ($('dashboard-error').hidden) $('main-content').focus(); });
+      document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') $('chart-tooltip').hidden = true;
+      });
+      if ('ResizeObserver' in window) new ResizeObserver(updatePointSize).observe($('chart-plot'));
+      else window.addEventListener('resize', updatePointSize);
+      renderDashboard();
+    })();
+  </script>
+</body>
+</html>
