@@ -2,120 +2,166 @@
 
 同一个提示词，对比**使用**与**不使用** `apple-native-ui` 的产出差异。
 
-本仓库是实验记录，不是 skill 本体。
+本仓库是实验记录，不是 skill 本体。Skill 源码在 [BAOXIAOPAI/frontend-design-skills](https://github.com/BAOXIAOPAI/frontend-design-skills)。
 
 ---
 
-## 当前状态
+## 两轮结果速览
 
-| 轮次 | 任务 | 状态 | 结论 |
+| 轮次 | 任务 | 模型 | 结论 |
 |---|---|---|---|
-| 第 1 轮 | 仪表盘 | ✅ 已跑（2 模型 × 2 组） | 差异不明显，任务区分度不足 |
-| 第 2 轮 | 产品官网 | ⏳ 待跑 | — |
+| [第 1 轮](rounds/01-dashboard.md) | 本地模型用量仪表盘 | GPT-6.1、DeepSeek-V4.1 | 差异不明显，任务区分度不足 |
+| [第 2 轮](rounds/02-landing.md) | Metric 产品官网 | DeepSeek-V4.1 | **使用 skill 反而更差** |
 
 ---
 
-## 第 1 轮：仪表盘（已跑）
+## 第 1 轮：仪表盘
 
-**任务**：单文件 HTML 仪表盘，四个指标卡 + 7 天趋势图 + 调用记录表格。
-
-**结果**：[RESULTS.md](RESULTS.md)
-
-**简要结论**：
+| 无 skill | 有 skill |
+|---|---|
+| ![GPT control](runs/01-dashboard/gpt-6.1-control/screenshots/desktop-light.png) | ![GPT treatment](runs/01-dashboard/gpt-6.1-treatment/screenshots/desktop-light.png) |
 
 | 指标 | GPT no | GPT use | DS no | DS use |
 |---|---|---|---|---|
 | 卡片数 | 7 | **5** | 9 | **6** |
-| box-shadow | 8 | **1** | 8 | **1** |
-| 圆角档位 | 9 | **0**（变量） | 5 | **0**（变量） |
-| var() 引用 | 97 | **187** | 96 | **186** |
+| `box-shadow` | 8 | **1** | 8 | **1** |
+| 圆角档位 | 9 | **0**（全变量） | 5 | **0**（全变量） |
+| `var()` 引用 | 97 | **187** | 96 | **186** |
 
-treatment 组在「视觉克制」上一致占优，但整体观感差异不明显。
+**结论**：treatment 组在「视觉克制」上一致占优，但整体观感差异不明显。
 
-**为什么没拉开差距**：
-
-1. 仪表盘太模板化，主流模型本来就做得好
-2. 提示词里写了「不要堆毛玻璃」，等于提前把 skill 的核心约束告诉了控制组
-3. 单文件零依赖限制了设计系统类规则发挥
+**原因**：仪表盘太模板化；提示词里写了「不要堆毛玻璃」，等于提前把 skill 的核心约束告诉了控制组。
 
 ---
 
-## 第 2 轮：产品官网（待跑）
+## 第 2 轮：产品官网
 
-换任务的理由：官网页面需要**叙事结构、视觉节奏、信息层次**，这些是 skill 里有明确规则、而模型容易做平庸的地方。
-
-### 提示词（两组完全一致）
-
-```
-做一个 AI 数据分析产品的官网首页，单文件 HTML + CSS + JS，不引入任何框架、字体和外部依赖。
-
-产品叫「Metric」，一句话定位：把散落在各个系统里的业务数据，变成一个能直接问的产品指标看板。
-
-希望做出高级感，接近 Apple 官网那种克制、有呼吸感、但信息密度足够的水准。不要模板站的味道。
-
-页面需要包含：
-1. 首屏：品牌名、一句话价值主张、主 CTA、一个能体现产品形态的视觉元素（用 CSS/SVG 自绘，不要用图片）
-2. 三个核心能力区块，每个有标题、说明和一个示意图形
-3. 一段客户证言或数据背书
-4. 一个价格区，至少三档
-5. 页脚：导航链接、版权信息
-
-其他要求：
-- 支持深色/浅色切换，跟随系统并记住用户选择
-- 响应式：手机、平板、桌面都能正常阅读
-- 内容用中文
-- 所有交互（导航滚动、切换、悬停）要有真实行为
-
-直接输出完整代码，不用解释。
-```
-
-### 这轮测什么
-
-| 观察点 | 为什么能区分 |
+| 无 skill | 有 skill |
 |---|---|
-| 首屏留白与标题比例 | 模型容易做得要么挤要么空，skill 有明确的中等标题规则 |
-| 三个能力区块的节奏 | 容易变成三张一样的卡片，skill 强调「分组优先留白/分隔线」 |
-| 视觉元素是否克制 | 容易堆渐变发光球，skill 明确列为反模式 |
-| 价格区的层级 | 容易三档平均用力，skill 要求主次分明 |
-| 深浅色是否分别校准 | 官网是深色模式最容易翻车的地方 |
-| 滚动交互 | 容易堆动画，skill 要求动效只用于状态变化 |
+| ![DS control](runs/02-landing/deepseek-v4.1-control/screenshots/desktop-light.png) | ![DS treatment](runs/02-landing/deepseek-v4.1-treatment/screenshots/desktop-light.png) |
 
-### 跑法
+| 指标 | 无 skill | 有 skill | 谁更好 |
+|---|---|---|---|
+| 页面高度 | 6855px | 5943px | 有 skill（更紧凑） |
+| 圆角档位 | 13 | **0** | 有 skill |
+| 渐变 | 34 | **9** | 有 skill |
+| `backdrop-filter` | 4 | **9** | **无 skill** |
+| `@media` | 8 | **21** | 有 skill |
+| 区块数 | 8 | 6 | **无 skill**（内容更完整） |
 
-```bash
-./isolate-skills.sh control    # 控制组
-./isolate-skills.sh treatment  # 处理组
-./isolate-skills.sh restore    # 做完还原
-```
+**结论**：**使用 skill 反而更差**。
 
-每次切换**开新会话**，先验证隔离生效。
+三个具体问题：
+
+1. **玻璃用超了** —— skill 写「玻璃只用于操作层」，模型理解成「所有浮层都算」，结果用了 9 处（无 skill 只用 4 处）
+2. **视觉更平** —— 首屏缺氛围感，skill 的「不要高饱和渐变」把该有的记忆点也砍掉了
+3. **内容更少** —— 少了客户 logo 墙和安全合规模块，官网该有的信息被「简化」掉了
+
+唯一明显更好的是**价格区**：三档合并成整体，用中间栏背景区分，主次比无 skill 的三张独立卡片清楚。
 
 ---
 
-## 目录
+## 为什么第 2 轮会变差
 
-```
-skill-comparison-kit/
-├── README.md              本文件
-├── RESULTS.md             第 1 轮结果
-├── isolate-skills.sh      skill 隔离开关
-├── SKILL-SHA256.txt       固定快照哈希
-├── isolated-skills-root/  处理组使用的技能快照
-└── runs/
-    ├── gpt-6.1-control/
-    ├── gpt-6.1-treatment/
-    ├── deepseek-v4.1-control/
-    └── deepseek-v4.1-treatment/
-```
+**根本原因是 skill 只有一套规则，而且是按工具界面写的。**
+
+它自称支持「营销展示」页面，但 references 里几乎没有营销页的规则。营销页需要：
+
+- 首屏氛围感与记忆点
+- 叙事节奏与视觉呼吸
+- 内容完整度（logo 墙、安全区、FAQ）
+
+而 skill 的规则全是按工具界面写的：克制、不要抢注意力、信息密度高。**这些在官网上是错配的。**
+
+---
+
+## 与市面同类 skill 的对比
+
+| skill | 文件 | SKILL.md 行 | 有脚本 | 区分页面/应用 |
+|---|---|---|---|---|
+| `web-design-guidelines` | 1 | 39 | ❌ | ❌ |
+| `frontend-design` | 2 | 95 | ❌ | ❌ |
+| **`apple-native-ui`** | 11 | 78 | ❌ | ❌ |
+| `design` | 35 | 313 | ✅ | ❌ |
+| `ui-ux-pro-max` | 68 | 425 | ✅ | ❌ |
+| `design-taste-frontend` | 39 | 542 | ✅ | **✅** |
+
+`design-taste-frontend` 是唯一把「页面」和「应用界面」写成两套规则的：
+
+> **A page** is read and scrolled... It follows **the run**.
+> **An app screen** is worked in... It follows **`references/app-screens.md`**: its own run, its own draw, its own house rules.
+
+它还专门警告了本次遇到的问题：
+
+> Taking the ornaments away is only half the job; a page that has lost its labels, rules and cards and gained nothing in their place reads as thin, and blind jurors rightly prefer a richer page with tells over an empty page without them.
+
+**只做减法会输给有瑕疵但内容丰富的页面。** 这正是第 2 轮的结果。
 
 ---
 
 ## 结论边界
 
-4 个产物只能说明「这次跑出来长什么样」，不能说明「这个 skill 让所有前端变好」。
+这是 **2 轮 × 2 模型 × 1 次重复** 的试点，样本量很小。
 
-公开引用时请用：
+能说明：在特定模型和任务下，这套 skill 的实际表现。
+不能说明：这个 skill 普遍更好或更差。
+
+引用时请用：
 
 > 在 <模型版本> + <任务> + <设置> 下，使用 apple-native-ui 的那一组在 <指标> 上表现为 …
 
-不要写「这个 skill 显著提升前端质量」。
+---
+
+## 仓库结构
+
+```
+.
+├── README.md                    本文件
+├── rounds/
+│   ├── 01-dashboard.md          第 1 轮详细记录
+│   └── 02-landing.md            第 2 轮详细记录
+├── runs/
+│   ├── 01-dashboard/
+│   │   ├── gpt-6.1-control/
+│   │   │   ├── output.html
+│   │   │   └── screenshots/
+│   │   └── ...
+│   └── 02-landing/
+├── isolate-skills.sh            隔离开关脚本
+├── SKILL-SHA256.txt             测试用 skill 快照哈希
+└── isolated-skills-root/        测试用 skill 快照
+```
+
+每个 run 目录下：
+
+- `output.html` —— 模型原始产出，未修改
+- `screenshots/desktop-light.png` —— 1440×1000 浅色
+- `screenshots/desktop-dark.png` —— 1440×1000 深色
+- `screenshots/mobile-light.png` —— 390×844 浅色
+- `screenshots/full-light.png` —— 整页浅色
+
+---
+
+## 复现方法
+
+```bash
+./isolate-skills.sh control     # 移出 12 个设计类 skill
+# 开新会话 → 验证「列出所有 skill」为空 → 贴提示词
+
+./isolate-skills.sh treatment   # 只保留 apple-native-ui
+# 开新会话 → 验证只有 apple-native-ui → 贴同一段提示词
+
+./isolate-skills.sh restore     # 收尾还原
+```
+
+**关键**：提示词里不写「用 apple-native-ui」，两组看到的内容必须完全一致。
+
+---
+
+## 这次实验最大的收获
+
+不是「skill 好不好」，而是**发现了 skill 的适用范围问题**：
+
+它写的是「Apple 原生感 Web 界面」，但实际约束的是**工具型应用**的规范。用在官网上就出现错配。
+
+这个发现本身比再写一个 skill 有价值 —— 市面上写 skill 的人，绝大多数不会做对照组，也不会公开「这次不如不用」。
