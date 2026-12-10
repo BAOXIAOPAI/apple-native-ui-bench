@@ -1,5 +1,7 @@
 # 第 2 轮 · 产品官网
 
+> 本轮结论：skill 的规则是按工具界面写的，用于营销页出现错配。详见 README「最大的收获」一节。
+
 **日期**：2026-12-10
 **Skill 版本**：apple-native-ui 0.2.0（哈希见 `../SKILL-SHA256.txt`）
 **模型**：DeepSeek-V4.1-Flash-1017-Max

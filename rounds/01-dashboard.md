@@ -1,5 +1,7 @@
 # 第 1 轮 · 仪表盘
 
+> 本轮结论：加 skill 后两个模型的产出都更克制、更系统化，但整体观感差异不明显。
+
 **日期**：2026-12-10
 **Skill 版本**：apple-native-ui 0.2.0（哈希见 `../SKILL-SHA256.txt`）
 **模型**：GPT-6.1sol-Max、DeepSeek-V4.1-Flash-1017-Max
